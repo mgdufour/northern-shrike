@@ -14,8 +14,13 @@
  */
 
 const ALLOWED_ORIGIN = 'https://mgdufour.github.io';
-const MODEL = 'claude-haiku-4-5';
-const MAX_TOKENS_CAP = 1024;
+const MODEL = 'claude-haiku-5-5';
+// Claude Haiku 5.5 thinks before answering by default, and that thinking counts toward
+// max_tokens, so the cap is higher than the 1024 used with Haiku 4.5. Effort is set to
+// 'low' (the default is 'medium'): Copilot's answers are short tool-backed lookups, and
+// lower effort means less thinking, faster replies and lower cost.
+const MAX_TOKENS_CAP = 4096;
+const EFFORT = 'low';
 
 function corsHeaders(origin){
   const allow = origin === ALLOWED_ORIGIN ? origin : ALLOWED_ORIGIN;
@@ -61,6 +66,7 @@ export default {
       model: MODEL,
       max_tokens: Math.min(Number(body.max_tokens) || MAX_TOKENS_CAP, MAX_TOKENS_CAP),
       messages,
+      output_config: { effort: EFFORT },
     };
     if (Array.isArray(body.tools) && body.tools.length) upstreamBody.tools = body.tools;
 

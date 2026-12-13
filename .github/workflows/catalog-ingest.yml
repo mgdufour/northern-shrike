@@ -24,11 +24,14 @@ name: Catalog ingest
 jobs:
   ingest:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # only for the keepalive step below
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20' # needs a Node version with built-in fetch; no npm deps used
+          node-version: '24' # Node 20 reached end of life in April 2026; needs a Node version with built-in fetch; no npm deps used
 
       - name: Run CelesTrak -> D1 ingest
         env:
@@ -36,3 +39,15 @@ jobs:
           CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: node .github/scripts/ingest-catalog.mjs
+
+      # GitHub turns off scheduled workflows in a public repo after 60 days with no
+      # commits. That is what stopped this job on 28 Nov 2026 (last commit was 28 Sep).
+      # Re-enabling the workflow through the API on each run is the approach community
+      # keepalive actions use to stop that from happening again. It is not an officially
+      # documented guarantee, so it never fails the run.
+      - name: Keep the schedule from being auto-disabled
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/catalog-ingest.yml/enable"
