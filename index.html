@@ -1939,13 +1939,22 @@ async function loadLiveSpaceWeather(){
     };
     const g = parseScale(today.G), s = parseScale(today.S), r = parseScale(today.R);
 
-    if (!Array.isArray(kpRows) || kpRows.length < 2) throw new Error('unexpected noaa-planetary-k-index.json shape');
-    // Scan backward from the most recent row for the first one whose Kp column parses as
-    // a finite number — the trailing rows can be forecast placeholders (null/blank) rather
-    // than an observed value, so taking the last row unconditionally is not reliable.
+    if (!Array.isArray(kpRows) || kpRows.length < 1) throw new Error('unexpected noaa-planetary-k-index.json shape');
+    // NOAA SWPC changed this file's format on or about 31 March 2026 (SCN 26-21): it used
+    // to be an array of arrays with a header row first ([time_tag, Kp, ...]); it is now an
+    // array of objects ({ time_tag, Kp, a_running, station_count }) with numeric values.
+    // Read either shape. Scan backward from the most recent row for the first Kp that
+    // parses as a finite number — trailing rows can be placeholders rather than observed
+    // values, so taking the last row unconditionally is not reliable.
+    const toNum = (v) => (v === null || v === undefined || v === '') ? NaN : Number(v);
+    const kpOf = (row) => {
+      if (Array.isArray(row)) return toNum(row[1]);
+      if (row && typeof row === 'object') return toNum(row.Kp);
+      return NaN;
+    };
     let kp = null;
-    for (let i = kpRows.length - 1; i >= 1; i--){
-      const candidate = Number(kpRows[i] && kpRows[i][1]);
+    for (let i = kpRows.length - 1; i >= 0; i--){
+      const candidate = kpOf(kpRows[i]);
       if (Number.isFinite(candidate)){ kp = candidate; break; }
     }
     if (kp === null) throw new Error('unexpected kp value');
@@ -3387,7 +3396,10 @@ function makeBackendSampleApi(workerUrl){
       messages.push({ role: 'assistant', content });
 
       if (data.stop_reason !== 'tool_use'){
+        // Read blocks by type: newer models can start a reply with 'thinking' blocks.
         const text = content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+        if (!text && data.stop_reason === 'refusal') return { text: 'Copilot declined to answer that one. Try rephrasing the question.' };
+        if (!text && data.stop_reason === 'max_tokens') return { text: 'Copilot ran out of room before it could answer. Try a narrower question.' };
         return { text: text || '(no response)' };
       }
 
